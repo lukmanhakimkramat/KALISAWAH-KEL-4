@@ -83,26 +83,44 @@ class KategoriFasilitasController extends Controller
     }
 
     // Hapus kategori
-    public function destroy(Request $request, $id)
-    {
-        $data = KategoriFasilitas::find($id);
+public function destroy(Request $request, $id)
+{
+    $data = KategoriFasilitas::find($id);
 
-        if (!$data) {
+    if (!$data) {
+        if ($request->is('api/*')) {
             return response()->json([
                 'message' => 'Data tidak ditemukan'
             ], 404);
         }
 
-        $data->delete();
+        return redirect()->back()
+            ->with('error', 'Data tidak ditemukan');
+    }
 
+    // Cek apakah kategori masih digunakan fasilitas
+    if ($data->fasilitas()->exists()) {
         if ($request->is('api/*')) {
             return response()->json([
-                'message' => 'Kategori berhasil dihapus'
-            ], 200);
+                'message' => 'Kategori tidak dapat dihapus karena masih digunakan oleh fasilitas'
+            ], 422);
         }
 
         return redirect()
             ->route('admin.kategori-fasilitas.index')
-            ->with('success', 'Kategori berhasil dihapus');
+            ->with('error', 'Kategori tidak dapat dihapus karena masih digunakan oleh fasilitas');
     }
+
+    $data->delete();
+
+    if ($request->is('api/*')) {
+        return response()->json([
+            'message' => 'Kategori berhasil dihapus'
+        ], 200);
+    }
+
+    return redirect()
+        ->route('admin.kategori-fasilitas.index')
+        ->with('success', 'Kategori berhasil dihapus');
+}
 }
