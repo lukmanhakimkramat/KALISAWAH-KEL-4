@@ -17,7 +17,6 @@ class LandingSettingsController extends Controller
     {
         $setting = LandingSetting::first();
 
-        // Jika diakses melalui API, tampilkan JSON
         if ($request->is('api/*')) {
             return response()->json([
                 'success' => true,
@@ -25,7 +24,6 @@ class LandingSettingsController extends Controller
             ], 200);
         }
 
-        // Jika diakses melalui web admin, tampilkan halaman Blade
         return view('admin.kelola_halaman.landing', compact('setting'));
     }
 
@@ -42,92 +40,70 @@ class LandingSettingsController extends Controller
             'hero_image_3' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
         ]);
 
-        // cek apakah sudah ada data lama
-        // Ambil data pertama
         $oldSetting = LandingSetting::first();
 
-        // JIKA data lama ada, baru lakukan penghapusan
+        // Hapus data dan gambar lama jika ada
         if ($oldSetting) {
-            if ($oldSetting->hero_image_path && Storage::disk('public')->exists($oldSetting->hero_image_path)) {
-                Storage::disk('public')->delete($oldSetting->hero_image_path);
-            }
-            if ($oldSetting->hero_image_path_2 && Storage::disk('public')->exists($oldSetting->hero_image_path_2)) {
-                Storage::disk('public')->delete($oldSetting->hero_image_path_2);
-            }
-            if ($oldSetting->hero_image_path_3 && Storage::disk('public')->exists($oldSetting->hero_image_path_3)) {
-                Storage::disk('public')->delete($oldSetting->hero_image_path_3);
+            foreach ([
+                $oldSetting->hero_image_path,
+                $oldSetting->hero_image_path_2,
+                $oldSetting->hero_image_path_3
+            ] as $oldImage) {
+                if ($oldImage && Storage::disk('public')->exists($oldImage)) {
+                    Storage::disk('public')->delete($oldImage);
                 }
-            // hapus data lama dari database
+            }
+
             $oldSetting->delete();
         }
 
-        // buat data baru
         $setting = new LandingSetting();
 
-        /**
-         * Hero title
-         */
-        if ($request->filled('hero_title')) {
-            $setting->hero_title = $request->hero_title;
-        }
+        $setting->hero_title = $validated['hero_title'] ?? null;
+        $setting->hero_subtitle = $validated['hero_subtitle'] ?? null;
 
-        /**
-         * Hero subtitle
-         */
-        if ($request->filled('hero_subtitle')) {
-            $setting->hero_subtitle = $request->hero_subtitle;
-        }
-
-        /**
-         * Hero image
-         */
+        // Upload gambar pertama
         if ($request->hasFile('hero_image')) {
-
-            // generate nama file aman
             $filename = Str::uuid() . '.' .
                 $request->file('hero_image')->getClientOriginalExtension();
 
-            // simpan file ke storage/app/landing
-            $path = $request->file('hero_image')->storeAs('landing', $filename, 'public');
-
-            // simpan path file
-            $setting->hero_image_path = $path;
+            $setting->hero_image_path = $request->file('hero_image')
+                ->storeAs('landing', $filename, 'public');
         }
-        // Hero image 2
+
+        // Upload gambar kedua
         if ($request->hasFile('hero_image_2')) {
-            // generate nama file aman
             $filename = Str::uuid() . '.' .
                 $request->file('hero_image_2')->getClientOriginalExtension();
 
-            // simpan file ke storage/app/landing
-            $path = $request->file('hero_image_2')->storeAs('landing', $filename, 'public');
-
-            // simpan path file
-            $setting->hero_image_path_2 = $path;
+            $setting->hero_image_path_2 = $request->file('hero_image_2')
+                ->storeAs('landing', $filename, 'public');
         }
-        //Hero image 3
+
+        // Upload gambar ketiga
         if ($request->hasFile('hero_image_3')) {
-            // generate nama file aman
             $filename = Str::uuid() . '.' .
                 $request->file('hero_image_3')->getClientOriginalExtension();
 
-            // simpan file ke storage/app/landing
-            $path = $request->file('hero_image_3')->storeAs('landing', $filename, 'public');
-
-            // simpan path file
-            $setting->hero_image_path_3 = $path;
+            $setting->hero_image_path_3 = $request->file('hero_image_3')
+                ->storeAs('landing', $filename, 'public');
         }
 
-        // simpan data
         $setting->save();
 
-        // return response()->json([
-        //     'success' => true,
-        //     'message' => 'Landing setting berhasil ditambahkan',
-        //     'data' => $setting
-        // ], 201);
+        // Respons untuk API
+        if ($request->is('api/*') || $request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Landing setting berhasil ditambahkan',
+                'data' => $setting
+            ], 201);
+        }
 
-        return redirect()->route('admin.landing-settings.index')->with('success', 'Landing setting berhasil disimpan!');
+        // Respons untuk Web Admin
+        return redirect()
+            ->route('admin.landing-settings.index')
+            ->with('success', 'Landing setting berhasil disimpan!');
     }
 
     /**
@@ -143,85 +119,72 @@ class LandingSettingsController extends Controller
             'hero_image_3' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
         ]);
 
-        // ambil data berdasarkan id
         $setting = LandingSetting::findOrFail($id);
 
-        /**
-         * Update hero title
-         */
-        if ($request->filled('hero_title')) {
-            $setting->hero_title = $request->hero_title;
+        if (array_key_exists('hero_title', $validated)) {
+            $setting->hero_title = $validated['hero_title'];
         }
 
-        /**
-         * Update hero subtitle
-         */
-        if ($request->filled('hero_subtitle')) {
-            $setting->hero_subtitle = $request->hero_subtitle;
+        if (array_key_exists('hero_subtitle', $validated)) {
+            $setting->hero_subtitle = $validated['hero_subtitle'];
         }
 
-        /**
-         * Update hero image
-         */
+        // Update gambar pertama
         if ($request->hasFile('hero_image')) {
-            if ($setting->hero_image_path && Storage::disk('public')->exists($setting->hero_image_path)) {
+            if ($setting->hero_image_path &&
+                Storage::disk('public')->exists($setting->hero_image_path)) {
                 Storage::disk('public')->delete($setting->hero_image_path);
             }
 
-            // generate nama file aman
             $filename = Str::uuid() . '.' .
                 $request->file('hero_image')->getClientOriginalExtension();
 
-            // simpan file baru
-            $path = $request->file('hero_image')->storeAs('landing', $filename, 'public');
-
-            // simpan path file baru
-            $setting->hero_image_path = $path;
+            $setting->hero_image_path = $request->file('hero_image')
+                ->storeAs('landing', $filename, 'public');
         }
 
-        // Hero image 2
+        // Update gambar kedua
         if ($request->hasFile('hero_image_2')) {
-            if ($setting->hero_image_path_2 && Storage::disk('public')->exists($setting->hero_image_path_2)) {
+            if ($setting->hero_image_path_2 &&
+                Storage::disk('public')->exists($setting->hero_image_path_2)) {
                 Storage::disk('public')->delete($setting->hero_image_path_2);
             }
 
-            // generate nama file aman
             $filename = Str::uuid() . '.' .
                 $request->file('hero_image_2')->getClientOriginalExtension();
 
-            // simpan file baru
-            $path = $request->file('hero_image_2')->storeAs('landing', $filename, 'public');
-
-            // simpan path file baru
-            $setting->hero_image_path_2 = $path;
+            $setting->hero_image_path_2 = $request->file('hero_image_2')
+                ->storeAs('landing', $filename, 'public');
         }
 
-        // Hero image 3
+        // Update gambar ketiga
         if ($request->hasFile('hero_image_3')) {
-            if ($setting->hero_image_path_3 && Storage::disk('public')->exists($setting->hero_image_path_3)) {
+            if ($setting->hero_image_path_3 &&
+                Storage::disk('public')->exists($setting->hero_image_path_3)) {
                 Storage::disk('public')->delete($setting->hero_image_path_3);
             }
 
-            // generate nama file aman
             $filename = Str::uuid() . '.' .
                 $request->file('hero_image_3')->getClientOriginalExtension();
 
-            // simpan file baru
-            $path = $request->file('hero_image_3')->storeAs('landing', $filename, 'public');
-
-            // simpan path file baru
-            $setting->hero_image_path_3 = $path;
+            $setting->hero_image_path_3 = $request->file('hero_image_3')
+                ->storeAs('landing', $filename, 'public');
         }
 
-        // simpan perubahan
         $setting->save();
 
-        // return response()->json([
-        //     'success' => true,
-        //     'message' => 'Landing setting berhasil diperbarui',
-        //     'data' => $setting
-        // ]);
+        // Respons untuk API
+        if ($request->is('api/*') || $request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Landing setting berhasil diperbarui',
+                'data' => $setting
+            ], 200);
+        }
 
-        return redirect()->route('admin.landing-settings.index')->with('success', 'Landing setting berhasil diperbarui!');
+        // Respons untuk Web Admin
+        return redirect()
+            ->route('admin.landing-settings.index')
+            ->with('success', 'Landing setting berhasil diperbarui!');
     }
 }

@@ -15,47 +15,102 @@ class TestimoniController extends Controller
         return view('pengunjung.landing-page.testimoni.review');
     }
 
-    // Menyimpan data review ke database via AJAX/Fetch
+    // Menyimpan ulasan pengunjung
     public function store(Request $request)
     {
-        // Validasi input form
-        $request->validate([
+        // 1. Validasi input
+        $validated = $request->validate([
             'nama' => 'required|string|max:255',
             'instansi' => 'required|string|max:255',
             'rating' => 'required|integer|between:1,5',
-            'ulasan' => 'required|string',
+            'ulasan' => 'required|string|max:2000',
             'foto' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
         ]);
 
-        $testimoni = new Testimoni();
-        $testimoni->nama = $request->nama;
-        $testimoni->instansi = $request->instansi;
-        $testimoni->rating = $request->rating;
-        $testimoni->ulasan = $request->ulasan;
+        // 2. Normalisasi teks untuk pemeriksaan duplikat
+        $nama = Str::lower(trim($validated['nama']));
+        $ulasan = Str::lower(
+            preg_replace('/\s+/', ' ', trim($validated['ulasan']))
+        );
 
-        // Proses upload foto profil jika ada
+        // 3. Ambil testimoni yang memiliki nama dan rating sama
+        $testimonis = Testimoni::whereRaw(
+            'LOWER(TRIM(nama)) = ?',
+            [$nama]
+        )
+        ->where('rating', $validated['rating'])
+        ->get();
+
+        // 4. Periksa kemiripan isi ulasan
+        foreach ($testimonis as $existing) {
+
+            $ulasanLama = Str::lower(
+                preg_replace('/\s+/', ' ', trim($existing->ulasan))
+            );
+
+            similar_text(
+                $ulasan,
+                $ulasanLama,
+                $persentase
+            );
+
+            // Jika kemiripan mencapai 85%, dianggap duplikat
+            if ($persentase >= 85) {
+
+                $message = 'Ulasan yang kamu kirim terlalu mirip dengan ulasan sebelumnya. Silakan tulis ulasan yang berbeda.';
+
+                if ($request->expectsJson() || $request->ajax()) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => $message
+                    ], 422);
+                }
+
+                return redirect()->back()
+                    ->withInput()
+                    ->withErrors(['ulasan' => $message]);
+            }
+        }
+
+        // 5. Simpan data jika tidak terdeteksi duplikat
+        $testimoni = new Testimoni();
+
+        $testimoni->nama = $validated['nama'];
+        $testimoni->instansi = $validated['instansi'];
+        $testimoni->rating = $validated['rating'];
+        $testimoni->ulasan = $validated['ulasan'];
+
+        // Upload foto jika pengunjung menyertakan foto
         if ($request->hasFile('foto')) {
             $file = $request->file('foto');
-            $filename = Str::uuid() . '.' . $file->getClientOriginalExtension();
 
-            // Disimpan ke folder storage/app/public/testimonials
-            $path = $file->storeAs('testimonials', $filename, 'public');
+            $filename = Str::uuid() . '.' .
+                $file->getClientOriginalExtension();
 
-            // Catatan: Pastikan nama kolom di migrasi database Anda adalah 'foto_path'
+            $path = $file->storeAs(
+                'testimonials',
+                $filename,
+                'public'
+            );
+
             $testimoni->foto_path = $path;
         }
 
         $testimoni->save();
 
-        // 3. Mengembalikan response JSON agar klop dengan JavaScript Fetch / AJAX Anda
+        // 6. Respons JSON untuk AJAX
         if ($request->expectsJson() || $request->ajax()) {
             return response()->json([
                 'success' => true,
-                'message' => 'Review berhasil dikirim dan menunggu moderasi admin.'
+                'message' => 'Review berhasil dikirim dan ditampilkan.',
+                'data' => $testimoni
             ], 201);
         }
 
-        // Jalur alternatif jika form diakses tanpa AJAX (Normal submit)
-        return redirect()->back()->with('success', 'Review berhasil dikirim dan menunggu moderasi admin.');
+        // 7. Respons untuk pengiriman form biasa
+        return redirect()->back()->with(
+            'success',
+            'Review berhasil dikirim dan ditampilkan.'
+        );
     }
 }

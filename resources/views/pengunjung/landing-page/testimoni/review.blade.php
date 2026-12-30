@@ -157,9 +157,11 @@
         fetch("{{ route('testimoni.store') }}", {
             method: "POST",
             body: formData,
-            headers: {
-                'X-Requested-With': 'XMLHttpRequest'
-            }
+          headers: {
+        'X-Requested-With': 'XMLHttpRequest',
+        'X-CSRF-TOKEN': document.querySelector('input[name="_token"]').value,
+        'Accept': 'application/json'
+    }
         })
         .then(response => {
             if (response.ok) {

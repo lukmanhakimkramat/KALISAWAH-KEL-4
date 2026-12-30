@@ -34,47 +34,50 @@ class ClientLogosController extends Controller
     /**
      * Tambah logo perusahaan
      */
-    public function store(Request $request)
-    {
-        try {
 
-            $validated = $request->validate([
-                'company_name' => 'required|string|max:255',
-                'logo_image_path' => 'required|image|mimes:jpg,jpeg,png,webp|max:2048',
-            ]);
+public function store(Request $request)
+{
+    $validated = $request->validate([
+        'company_name' => 'required|string|max:255',
+        'logo_image_path' => 'required|image|mimes:jpg,jpeg,png,webp|max:2048',
+    ]);
 
-            // generate nama file aman
-            $filename = Str::uuid() . '.' .
-                $request->file('logo_image_path')->getClientOriginalExtension();
+    try {
+        $filename = Str::uuid() . '.' .
+            $request->file('logo_image_path')->getClientOriginalExtension();
 
-            // simpan file ke storage/app/logos
-            $path = $request->file('logo_image_path')->storeAs('logos', $filename, 'public');
+        $path = $request->file('logo_image_path')
+            ->storeAs('logos', $filename, 'public');
 
-            // simpan database
-            $logo = ClientLogo::create([
-                'company_name' => $request->company_name,
-                'logo_image_path' => $path,
-            ]);
+        $logo = ClientLogo::create([
+            'company_name' => $validated['company_name'],
+            'logo_image_path' => $path,
+        ]);
 
-            // return response()->json([
-            //     'success' => true,
-            //     'message' => 'Logo perusahaan berhasil ditambahkan',
-            //     'data' => $logo
-            // ], 201);
-
-            return redirect()->back()->with('success', 'Logo perusahaan berhasil ditambahkan');
-
-
-        } catch (\Exception $e) {
-
-            // return response()->json([
-            //     'message' => $e->getMessage()
-            // ], 500);
-
-            return redirect()->back()->with('error', 'Terjadi kesalahan saat menambahkan logo perusahaan');
+        if ($request->expectsJson() || $request->is('api/*')) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Logo perusahaan berhasil ditambahkan',
+                'data' => $logo
+            ], 201);
         }
-    }
 
+        return redirect()->back()
+            ->with('success', 'Logo perusahaan berhasil ditambahkan');
+
+    } catch (\Exception $e) {
+
+        if ($request->expectsJson() || $request->is('api/*')) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Terjadi kesalahan saat menambahkan logo perusahaan'
+            ], 500);
+        }
+
+        return redirect()->back()
+            ->with('error', 'Terjadi kesalahan saat menambahkan logo perusahaan');
+    }
+}
     /**
      * Update logo perusahaan
      */
